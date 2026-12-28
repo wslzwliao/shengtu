@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.wslzwliao.shengtu.host.LegadoReaderClient
 import com.wslzwliao.shengtu.host.ReaderBook
@@ -123,6 +127,7 @@ private fun ShengtuHome() {
                         startPageIndex = startPage.toIntOrNull()?.coerceAtLeast(0) ?: 0,
                         pageCount = pageCount.toIntOrNull()?.coerceIn(1, 30) ?: 1,
                         settings = settings, promptPrefix = prompt,
+                        onProgress = { completed, total -> status = "正在生成插图：$completed/$total" },
                     )
                 }
                 status = "完成：已生成并注册 " + result.size + " 张插图。请返回阅读器查看。"
@@ -131,7 +136,7 @@ private fun ShengtuHome() {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("shengtu", style = MaterialTheme.typography.headlineMedium)
         Text("阅读器连接：" + (authority ?: "未连接"))
         Text(status, style = MaterialTheme.typography.bodyMedium)
@@ -142,7 +147,7 @@ private fun ShengtuHome() {
         if (loading) CircularProgressIndicator()
         if (selectedBook == null) {
             Text("书架", style = MaterialTheme.typography.titleLarge)
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(books, key = { it.bookUrl }) { book ->
                     Card(Modifier.fillMaxWidth().clickable(enabled = !loading) { openBook(book) }) {
                         Column(Modifier.padding(12.dp)) {
@@ -155,7 +160,7 @@ private fun ShengtuHome() {
             }
         } else {
             Text("《" + selectedBook!!.name + "》目录", style = MaterialTheme.typography.titleLarge)
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(chapters, key = { it.index.toString() + ":" + it.url }) { chapter ->
                     Card(Modifier.fillMaxWidth().clickable(enabled = !loading) { openChapter(chapter) }) {
                         Text(chapter.title, Modifier.padding(12.dp))
@@ -168,7 +173,7 @@ private fun ShengtuHome() {
             Text(content.take(1200).ifBlank { "（正文为空）" }, style = MaterialTheme.typography.bodySmall)
             Text("页内插图预生成", style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(baseUrl, { baseUrl = it }, label = { Text("生图 API 地址") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            OutlinedTextField(apiKey, { apiKey = it }, label = { Text("API Key") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(apiKey, { apiKey = it }, label = { Text("API Key") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
             OutlinedTextField(model, { model = it }, label = { Text("生图模型") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(size, { size = it }, label = { Text("图片尺寸，例如 1024x1024") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(prompt, { prompt = it }, label = { Text("插图风格 / 提示词前缀") }, modifier = Modifier.fillMaxWidth())
