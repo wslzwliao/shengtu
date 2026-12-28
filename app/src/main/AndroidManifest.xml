@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 按宿主 api.md 声明；当前宿主 Manifest 尚未确认实际执行该权限保护。 -->
+    <uses-permission android:name="io.legado.READ_WRITE" />
+
+    <queries>
+        <provider android:authorities="io.legato.kazusa.readerProvider;io.legato.kazusa.debug.readerProvider" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:label="shengtu"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
