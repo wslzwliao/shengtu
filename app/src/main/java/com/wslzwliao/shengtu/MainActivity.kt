@@ -136,6 +136,38 @@ private fun ShengtuHome() {
         }
     }
 
+    fun preGenerateNextChapterImages() {
+        val current = authority ?: run { status = "请先连接阅读器"; return }
+        val book = selectedBook ?: run { status = "请先选择书籍"; return }
+        val chapter = selectedChapter ?: run { status = "请先选择当前章节"; return }
+        val nextChapter = chapters.filter { !it.isVolume && it.index > chapter.index }
+            .minByOrNull { it.index }
+            ?: run { status = "目录中没有下一章"; return }
+        val settings = SavedImageGenerationSettings(baseUrl, apiKey, model, size)
+        settingsStore.save(settings)
+        scope.launch {
+            loading = true
+            status = "正在准备下一章《" + nextChapter.title + "》的全部分页…"
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    ReaderImagePreGenerationWorkflow(client).generateWholeChapter(
+                        authority = current,
+                        bookUrl = book.bookUrl,
+                        chapterIndex = nextChapter.index,
+                        settings = settings,
+                        promptPrefix = prompt,
+                        onProgress = { completed, total -> status = "下一章插图生成进度：$completed/$total" },
+                    )
+                }
+                status = "完成：下一章《" + nextChapter.title + "》已生成并注册 " + result.size + " 张页内插图。"
+            } catch (e: Exception) {
+                status = e.message ?: "下一章插图预生成失败"
+            } finally {
+                loading = false
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("shengtu", style = MaterialTheme.typography.headlineMedium)
         Text("阅读器连接：" + (authority ?: "未连接"))
@@ -182,6 +214,7 @@ private fun ShengtuHome() {
                 OutlinedTextField(pageCount, { pageCount = it.filter(Char::isDigit) }, label = { Text("预生成页数") }, modifier = Modifier.weight(1f), singleLine = true)
             }
             Button(onClick = { preGenerateImages() }, enabled = !loading) { Text("生成并插入页内插图") }
+            Button(onClick = { preGenerateNextChapterImages() }, enabled = !loading) { Text("提前生成下一章全部插图") }
         }
     }
 }
