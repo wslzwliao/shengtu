@@ -5,7 +5,8 @@ plugins {
 
 android {
     namespace = "com.wslzwliao.shengtu"
-    compileSdk = 36
+    compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "com.wslzwliao.shengtu"
