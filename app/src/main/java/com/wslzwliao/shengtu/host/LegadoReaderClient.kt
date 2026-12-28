@@ -51,6 +51,13 @@ data class ReaderChapterPagination(
     val generation: Long,
 ) {
     val pageCount: Int get() = pageStarts.size
+
+    /** Half-open UTF-16 range covered by one page in this pagination snapshot. */
+    fun pageRange(pageIndex: Int): IntRange? {
+        val start = pageStarts.getOrNull(pageIndex) ?: return null
+        val end = pageStarts.getOrNull(pageIndex + 1) ?: contentEnd
+        return start until end.coerceAtLeast(start)
+    }
 }
 
 class ReaderHostException(message: String, cause: Throwable? = null) : Exception(message, cause)
