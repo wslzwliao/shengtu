@@ -95,7 +95,9 @@ class OpenAiCompatibleImageGenerator(
                 val bytes = runCatching { Base64.decode(encoded, Base64.DEFAULT) }
                     .getOrElse { throw ImageGenerationException("生图服务返回了无效的 Base64 图片。", it) }
                 validateImage(bytes)
-                return@withContext GeneratedImageAsset(bytes, "image/png", "png")
+                return@withContext detectImageFormat(bytes).let { format ->
+                    GeneratedImageAsset(bytes, format.first, format.second)
+                }
             }
 
             val imageUrl = item.optString("url").takeIf { it.isNotBlank() }
@@ -147,6 +149,26 @@ class OpenAiCompatibleImageGenerator(
             return GeneratedImageAsset(bytes, mime, extension)
         } finally {
             connection.disconnect()
+        }
+    }
+
+    private fun detectImageFormat(bytes: ByteArray): Pair<String, String> {
+        fun startsWith(vararg values: Int): Boolean =
+            bytes.size >= values.size && values.indices.all { (bytes[it].toInt() and 0xff) == values[it] }
+
+        return when {
+            startsWith(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a) ->
+                "image/png" to "png"
+            startsWith(0xff, 0xd8, 0xff) -> "image/jpeg" to "jpg"
+            bytes.size >= 6 && (
+                bytes.copyOfRange(0, 6).toString(Charsets.US_ASCII) == "GIF87a" ||
+                    bytes.copyOfRange(0, 6).toString(Charsets.US_ASCII) == "GIF89a"
+                ) -> "image/gif" to "gif"
+            bytes.size >= 12 &&
+                bytes.copyOfRange(0, 4).toString(Charsets.US_ASCII) == "RIFF" &&
+                bytes.copyOfRange(8, 12).toString(Charsets.US_ASCII) == "WEBP" ->
+                "image/webp" to "webp"
+            else -> throw ImageGenerationException("生图服务返回了无法识别的图片格式。")
         }
     }
 
