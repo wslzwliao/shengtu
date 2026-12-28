@@ -11,7 +11,7 @@ import java.io.FileNotFoundException
 
 /**
  * Read-only, grantable URI access to generated image files owned by shengtu.
- * Files live under cacheDir/generated-images and are never exposed as file:// paths.
+ * Files live under filesDir/generated-images and are never exposed as file:// paths.
  */
 class GeneratedImageContentProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
@@ -66,7 +66,7 @@ class GeneratedImageContentProvider : ContentProvider() {
         private const val DIRECTORY = "generated-images"
 
         fun directory(context: Context): File =
-            File(context.cacheDir, DIRECTORY).apply { mkdirs() }
+            File(context.filesDir, DIRECTORY).apply { mkdirs() }
 
         fun uriFor(context: Context, file: File): Uri {
             val root = directory(context).canonicalFile
