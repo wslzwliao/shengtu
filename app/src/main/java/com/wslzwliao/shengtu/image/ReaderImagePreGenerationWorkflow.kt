@@ -130,14 +130,15 @@ class ReaderImagePreGenerationWorkflow(
         var pagination = readerClient.getChapterPagination(
             authority, bookUrl, chapterIndex, requestIfMissing = true,
         )
-        repeat(PAGINATION_POLL_ATTEMPTS) { attempt ->
-            if (pagination.status == "ready" && pagination.pageStarts.isNotEmpty()) return@repeat
-            if (attempt < PAGINATION_POLL_ATTEMPTS - 1) {
-                delay(PAGINATION_POLL_INTERVAL_MS)
-                pagination = readerClient.getChapterPagination(
-                    authority, bookUrl, chapterIndex, requestIfMissing = false,
-                )
-            }
+        var pollAttempts = 0
+        while ((pagination.status != "ready" || pagination.pageStarts.isEmpty()) &&
+            pollAttempts < PAGINATION_POLL_ATTEMPTS
+        ) {
+            delay(PAGINATION_POLL_INTERVAL_MS)
+            pagination = readerClient.getChapterPagination(
+                authority, bookUrl, chapterIndex, requestIfMissing = false,
+            )
+            pollAttempts++
         }
         if (pagination.status != "ready" || pagination.pageStarts.isEmpty()) {
             throw IllegalStateException(
