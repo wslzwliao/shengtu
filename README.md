@@ -1,6 +1,6 @@
 # shengtu
 
-**shengtu（生图）** 是面向 Legado with MD3 的 AI 阅读伴生应用/插件项目。
+**shengtu（生图）** 是面向 Legado with MD3 的 AI 阅读伴生应用。
 
 它不重复实现书架、章节管理或小说阅读器。阅读器继续由宿主项目负责；shengtu 聚焦 AI 能力与阅读上下文的连接。
 
@@ -10,18 +10,29 @@
 - **能力来源**：[wslzwliao/yuedu](https://github.com/wslzwliao/yuedu)
 - **本项目**：把 yuedu 中可复用的 AI 核心能力迁移为 Android 伴生应用，并逐步建立稳定的宿主集成协议。
 
-## 目标能力
+## 当前实现
 
-- 多模型供应商与协议适配（OpenAI Chat Completions、OpenAI Responses、Gemini、Anthropic）
-- 请求构建、响应归一化、错误处理与可恢复输出
-- 按书籍/角色组织的连续性记忆
-- 角色资料提取、提示词辅助与任务历史
-- 生图能力及生成结果与书籍/章节的关联
-- 读取当前书籍、目录和章节正文等阅读上下文
+当前仓库已经包含 Android 工程初始骨架和只读宿主连接原型：
 
-## 当前阶段
+- 检测当前宿主 release/debug Provider authority。
+- 读取书架。
+- 选择书籍并读取目录。
+- 选择章节并读取正文预览。
+- 对 Provider 不可用、权限异常和宿主业务错误进行基本提示。
+- GitHub Actions 自动构建 debug APK。
 
-本仓库刚初始化。当前优先完成宿主 API 核对、插件交互边界和数据协议设计，再实现 Android 端能力。**目前还没有可安装 APK，也没有宣称宿主已经提供完整的动态插件 API。**
+**当前还没有接入 AI 模型请求、生图、角色记忆或正式插件入口。** 目前也没有经过真机验证的 APK 发布包。
+
+## 技术要求
+
+当前构建配置：
+
+- Android Gradle Plugin：9.4.1
+- Gradle：9.6.0
+- Kotlin：2.5.0（Compose Compiler plugin）
+- JDK：17
+- Android SDK：37.2
+- minSdk：26
 
 ## 文档
 
@@ -34,4 +45,5 @@
 2. 先复用 yuedu 中与 UI、Node.js 运行环境无关的核心逻辑。
 3. Android 网络请求、密钥存储、文件访问和后台任务使用 Android 适配实现。
 4. 不把未验证的宿主接口写成既定能力；新增集成点必须先在宿主仓库实现并测试。
-5. 遵守模型供应商的使用政策，不实现绕过安全审核或规避内容政策的提示词变换。
+5. 阅读正文只有在用户明确触发 AI 操作后才发送给模型服务商。
+6. 不实现绕过模型供应商安全机制的提示词改写或输出还原。
