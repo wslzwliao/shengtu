@@ -195,6 +195,25 @@ class LegadoReaderClient(context: Context) {
         }
     }
 
+    /**
+     * Canonical UTF-16 text used by the host reader's selection, bookmark, and generated-image anchors.
+     * Request this before calculating chapterPosition; raw source markup may use different offsets.
+     */
+    fun getChapterSemanticContent(authority: String, bookUrl: String, index: Int): String {
+        val envelope = queryEnvelope(
+            authority = authority,
+            path = "book/content/query",
+            parameters = mapOf(
+                "url" to bookUrl,
+                "index" to index.toString(),
+                "format" to "semantic",
+            ),
+        )
+        val data = envelope.optJSONObject("data")
+            ?: throw ReaderHostException("宿主未返回语义化章节数据。")
+        return data.optString("semanticContent")
+    }
+
     fun getChapterContent(authority: String, bookUrl: String, index: Int): String {
         val envelope = queryEnvelope(
             authority = authority,
