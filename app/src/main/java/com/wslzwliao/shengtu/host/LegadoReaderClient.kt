@@ -1,6 +1,7 @@
 package com.wslzwliao.shengtu.host
 
 import android.content.ContentResolver
+import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -22,6 +23,23 @@ data class ReaderChapter(
     val index: Int,
     val title: String,
     val isVolume: Boolean,
+)
+
+data class GeneratedReaderImage(
+    val id: String,
+    val bookUrl: String,
+    val chapterIndex: Int,
+    val chapterPosition: Int,
+    val imageUri: String,
+    val width: Int,
+    val height: Int,
+    val promptVersion: Int = 1,
+    val createdAt: Long = 0L,
+)
+
+data class ReaderHostApiInfo(
+    val apiVersion: Int,
+    val features: List<String>,
 )
 
 class ReaderHostException(message: String, cause: Throwable? = null) : Exception(message, cause)
@@ -89,6 +107,78 @@ class LegadoReaderClient(context: Context) {
                     )
                 )
             }
+        }
+    }
+
+    fun getApiInfo(authority: String): ReaderHostApiInfo {
+        val data = queryEnvelope(authority, "api/info").optJSONObject("data")
+            ?: throw ReaderHostException("宿主未返回 API 能力信息。")
+        val features = data.optJSONArray("features")?.let { array ->
+            buildList(array.length()) { for (i in 0 until array.length()) add(array.optString(i)) }
+        }.orEmpty()
+        return ReaderHostApiInfo(data.optInt("apiVersion", 0), features)
+    }
+
+    fun registerGeneratedImage(authority: String, image: GeneratedReaderImage) {
+        val json = JSONObject().apply {
+            put("id", image.id)
+            put("bookUrl", image.bookUrl)
+            put("chapterIndex", image.chapterIndex)
+            put("chapterPosition", image.chapterPosition)
+            put("imageUri", image.imageUri)
+            put("width", image.width)
+            put("height", image.height)
+            put("promptVersion", image.promptVersion)
+            if (image.createdAt > 0L) put("createdAt", image.createdAt)
+        }
+        val values = ContentValues().apply { put("json", json.toString()) }
+        try {
+            resolver.insert(Uri.parse("content://$authority/generatedImage/insert"), values)
+                ?: throw ReaderHostException("宿主未确认生成图片注册结果。")
+        } catch (e: ReaderHostException) {
+            throw e
+        } catch (e: Exception) {
+            throw ReaderHostException("注册生成图片失败：${e.message}", e)
+        }
+    }
+
+    fun getGeneratedImages(
+        authority: String,
+        bookUrl: String,
+        chapterIndex: Int? = null,
+    ): List<GeneratedReaderImage> {
+        val parameters = buildMap {
+            put("bookUrl", bookUrl)
+            chapterIndex?.let { put("chapterIndex", it.toString()) }
+        }
+        val array = queryArray(authority, "generatedImages/query", parameters)
+        return buildList(array.length()) {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                add(
+                    GeneratedReaderImage(
+                        id = item.optString("id"),
+                        bookUrl = item.optString("bookUrl"),
+                        chapterIndex = item.optInt("chapterIndex", -1),
+                        chapterPosition = item.optInt("chapterPosition", -1),
+                        imageUri = item.optString("imageUri"),
+                        width = item.optInt("width", 0),
+                        height = item.optInt("height", 0),
+                        promptVersion = item.optInt("promptVersion", 1),
+                        createdAt = item.optLong("createdAt", 0L),
+                    )
+                )
+            }
+        }
+    }
+
+    fun deleteGeneratedImage(authority: String, id: String): Boolean {
+        val uri = Uri.parse("content://$authority/generatedImage/delete")
+            .buildUpon().appendQueryParameter("id", id).build()
+        return try {
+            resolver.delete(uri, null, null) == 1
+        } catch (e: Exception) {
+            throw ReaderHostException("删除生成图片失败：${e.message}", e)
         }
     }
 
