@@ -2,6 +2,7 @@ package com.wslzwliao.shengtu.host
 
 import android.content.ContentResolver
 import android.content.ContentValues
+import android.content.Intent
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -133,6 +134,18 @@ class LegadoReaderClient(context: Context) {
         }
         val values = ContentValues().apply { put("json", json.toString()) }
         try {
+            val imageUri = Uri.parse(image.imageUri)
+            val expectedImageAuthority = "${appContext.packageName}.generatedImages"
+            if (imageUri.scheme != "content" || imageUri.authority != expectedImageAuthority) {
+                throw ReaderHostException("图片 URI 必须来自 shengtu 的生成图片 Provider。")
+            }
+            val hostProvider = appContext.packageManager.resolveContentProvider(authority, 0)
+                ?: throw ReaderHostException("无法解析阅读器 Provider 所属应用。")
+            appContext.grantUriPermission(
+                hostProvider.packageName,
+                imageUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
             resolver.insert(Uri.parse("content://$authority/generatedImage/insert"), values)
                 ?: throw ReaderHostException("宿主未确认生成图片注册结果。")
         } catch (e: ReaderHostException) {
