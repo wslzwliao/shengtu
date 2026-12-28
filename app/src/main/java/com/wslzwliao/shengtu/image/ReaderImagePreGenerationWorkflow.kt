@@ -115,6 +115,35 @@ class ReaderImagePreGenerationWorkflow(
     private val readerClient: LegadoReaderClient,
     private val imageGenerator: OpenAiCompatibleImageGenerator = OpenAiCompatibleImageGenerator(),
 ) {
+    /** Generate illustrations for every real page in a chapter that the host has paginated. */
+    suspend fun generateWholeChapter(
+        authority: String,
+        bookUrl: String,
+        chapterIndex: Int,
+        settings: SavedImageGenerationSettings,
+        promptPrefix: String,
+        onProgress: (completed: Int, total: Int) -> Unit = { _, _ -> },
+    ): List<GeneratedPageImageResult> {
+        val pagination = readerClient.getChapterPagination(
+            authority, bookUrl, chapterIndex, requestIfMissing = true,
+        )
+        if (pagination.pageStarts.isEmpty()) {
+            throw IllegalStateException(
+                "宿主尚未完成下一章分页。请先在阅读器打开该章并等待排版完成后重试。",
+            )
+        }
+        return generatePages(
+            authority = authority,
+            bookUrl = bookUrl,
+            chapterIndex = chapterIndex,
+            startPageIndex = 0,
+            pageCount = pagination.pageCount,
+            settings = settings,
+            promptPrefix = promptPrefix,
+            onProgress = onProgress,
+        )
+    }
+
     suspend fun generatePages(
         authority: String,
         bookUrl: String,
