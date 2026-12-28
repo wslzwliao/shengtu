@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.FileOutputStream
+import java.util.UUID
 
 /**
  * Read-only, grantable URI access to generated image files owned by shengtu.
@@ -26,7 +28,7 @@ class GeneratedImageContentProvider : ContentProvider() {
         if (!name.matches(Regex("[A-Za-z0-9._-]{1,180}"))) {
             throw FileNotFoundException("Invalid generated image name")
         }
-        val root = File(requireNotNull(context).cacheDir, DIRECTORY).canonicalFile
+        val root = File(requireNotNull(context).filesDir, DIRECTORY).canonicalFile
         val file = File(root, name).canonicalFile
         if (file.parentFile != root || !file.isFile) {
             throw FileNotFoundException("Generated image not found")
@@ -67,6 +69,31 @@ class GeneratedImageContentProvider : ContentProvider() {
 
         fun directory(context: Context): File =
             File(context.filesDir, DIRECTORY).apply { mkdirs() }
+
+        fun writeImage(
+            context: Context,
+            id: String,
+            extension: String,
+            bytes: ByteArray,
+        ): Uri {
+            require(id.matches(Regex("[A-Za-z0-9._-]{1,120}"))) { "Invalid image id" }
+            val normalizedExtension = extension.removePrefix(".").lowercase()
+            require(normalizedExtension in setOf("png", "jpg", "jpeg", "webp", "gif")) {
+                "Unsupported generated image format"
+            }
+            require(bytes.isNotEmpty() && bytes.size <= 50 * 1024 * 1024) {
+                "Generated image must be between 1 byte and 50 MiB"
+            }
+            val root = directory(context)
+            val file = File(root, "$id-${UUID.randomUUID()}.$normalizedExtension")
+            val temporary = File(root, "${file.name}.tmp")
+            FileOutputStream(temporary).use { output ->
+                output.write(bytes)
+                output.fd.sync()
+            }
+            check(temporary.renameTo(file)) { "Unable to finalize generated image file" }
+            return uriFor(context, file)
+        }
 
         fun uriFor(context: Context, file: File): Uri {
             val root = directory(context).canonicalFile
