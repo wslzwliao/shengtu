@@ -14,6 +14,7 @@ import com.wslzwliao.shengtu.host.LegadoReaderClient
 import com.wslzwliao.shengtu.host.ReaderImagePreGenerationPlanner
 import com.wslzwliao.shengtu.host.ReaderPageGenerationInput
 import java.util.UUID
+import kotlinx.coroutines.delay
 
 data class SavedImageGenerationSettings(
     val baseUrl: String,
@@ -124,12 +125,23 @@ class ReaderImagePreGenerationWorkflow(
         promptPrefix: String,
         onProgress: (completed: Int, total: Int) -> Unit = { _, _ -> },
     ): List<GeneratedPageImageResult> {
-        val pagination = readerClient.getChapterPagination(
+        // The host starts pagination asynchronously after this request. Poll its real
+        // pagination snapshot instead of failing immediately on the initial "pending" response.
+        var pagination = readerClient.getChapterPagination(
             authority, bookUrl, chapterIndex, requestIfMissing = true,
         )
-        if (pagination.pageStarts.isEmpty()) {
+        repeat(PAGINATION_POLL_ATTEMPTS) { attempt ->
+            if (pagination.status == "ready" && pagination.pageStarts.isNotEmpty()) return@repeat
+            if (attempt < PAGINATION_POLL_ATTEMPTS - 1) {
+                delay(PAGINATION_POLL_INTERVAL_MS)
+                pagination = readerClient.getChapterPagination(
+                    authority, bookUrl, chapterIndex, requestIfMissing = false,
+                )
+            }
+        }
+        if (pagination.status != "ready" || pagination.pageStarts.isEmpty()) {
             throw IllegalStateException(
-                "宿主尚未完成下一章分页。请先在阅读器打开该章并等待排版完成后重试。",
+                "宿主未能在等待时间内完成下一章分页。请确认该章位于阅读器预加载范围内，或先在阅读器打开该章。",
             )
         }
         return generatePages(
@@ -217,6 +229,11 @@ class ReaderImagePreGenerationWorkflow(
             onProgress(index + 1, pageInputs.size)
         }
         return results
+    }
+
+    private companion object {
+        const val PAGINATION_POLL_ATTEMPTS = 60
+        const val PAGINATION_POLL_INTERVAL_MS = 500L
     }
 
     private fun buildPrompt(prefix: String, page: ReaderPageGenerationInput): String =
