@@ -43,6 +43,16 @@ data class ReaderHostApiInfo(
     val features: List<String>,
 )
 
+data class ReaderChapterPagination(
+    val status: String,
+    val chapterIndex: Int,
+    val pageStarts: List<Int>,
+    val contentEnd: Int,
+    val generation: Long,
+) {
+    val pageCount: Int get() = pageStarts.size
+}
+
 class ReaderHostException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /**
@@ -229,6 +239,39 @@ class LegadoReaderClient(context: Context) {
      * Canonical UTF-16 text used by the host reader's selection, bookmark, and generated-image anchors.
      * Request this before calculating chapterPosition; raw source markup may use different offsets.
      */
+    /**
+     * Read the active reader session's real pagination. Set requestIfMissing to ask the host
+     * to prepare this chapter when it is inside the reader's current prefetch window.
+     */
+    fun getChapterPagination(
+        authority: String,
+        bookUrl: String,
+        index: Int,
+        requestIfMissing: Boolean = false,
+    ): ReaderChapterPagination {
+        val envelope = queryEnvelope(
+            authority = authority,
+            path = "book/pagination/query",
+            parameters = buildMap {
+                put("url", bookUrl)
+                put("index", index.toString())
+                if (requestIfMissing) put("request", "true")
+            },
+        )
+        val data = envelope.optJSONObject("data")
+            ?: throw ReaderHostException("宿主未返回分页信息。")
+        val starts = data.optJSONArray("pageStarts")?.let { array ->
+            buildList(array.length()) { for (i in 0 until array.length()) add(array.optInt(i)) }
+        }.orEmpty()
+        return ReaderChapterPagination(
+            status = data.optString("status", "unavailable"),
+            chapterIndex = data.optInt("chapterIndex", index),
+            pageStarts = starts,
+            contentEnd = data.optInt("contentEnd", 0),
+            generation = data.optLong("generation", 0L),
+        )
+    }
+
     fun getChapterSemanticContent(authority: String, bookUrl: String, index: Int): String {
         val envelope = queryEnvelope(
             authority = authority,
