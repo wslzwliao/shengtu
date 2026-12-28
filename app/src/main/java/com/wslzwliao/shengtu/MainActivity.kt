@@ -127,7 +127,7 @@ private fun ShengtuHome() {
                         startPageIndex = startPage.toIntOrNull()?.coerceAtLeast(0) ?: 0,
                         pageCount = pageCount.toIntOrNull()?.coerceIn(1, 30) ?: 1,
                         settings = settings, promptPrefix = prompt,
-                        onProgress = { completed, total -> status = "正在生成插图：$completed/$total" },
+                        onProgress = { completed, total -> scope.launch(Dispatchers.Main.immediate) { status = "正在生成插图：$completed/$total" } },
                     )
                 }
                 status = "完成：已生成并注册 " + result.size + " 张插图。请返回阅读器查看。"
@@ -156,7 +156,7 @@ private fun ShengtuHome() {
                         chapterIndex = nextChapter.index,
                         settings = settings,
                         promptPrefix = prompt,
-                        onProgress = { completed, total -> status = "下一章插图生成进度：$completed/$total" },
+                        onProgress = { completed, total -> scope.launch(Dispatchers.Main.immediate) { status = "下一章插图生成进度：$completed/$total" } },
                     )
                 }
                 status = "完成：下一章《" + nextChapter.title + "》已生成并注册 " + result.size + " 张页内插图。"
