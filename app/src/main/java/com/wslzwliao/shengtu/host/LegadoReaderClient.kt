@@ -165,6 +165,8 @@ class LegadoReaderClient(context: Context) {
             )
             resolver.insert(Uri.parse("content://$authority/generatedImage/insert"), values)
                 ?: throw ReaderHostException("宿主未确认生成图片注册结果。")
+            // The host synchronously copies the bytes into its private storage during registration.
+            appContext.revokeUriPermission(imageUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (e: ReaderHostException) {
             throw e
         } catch (e: Exception) {
