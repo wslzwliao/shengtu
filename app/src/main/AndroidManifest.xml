@@ -14,6 +14,11 @@
         android:label="shengtu"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <provider
+            android:name=".host.GeneratedImageContentProvider"
+            android:authorities="${applicationId}.generatedImages"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <activity
             android:name=".MainActivity"
             android:exported="true">
