@@ -2,6 +2,14 @@ package com.wslzwliao.shengtu.image
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import com.wslzwliao.shengtu.host.LegadoReaderClient
 import com.wslzwliao.shengtu.host.ReaderImagePreGenerationPlanner
 import com.wslzwliao.shengtu.host.ReaderPageGenerationInput
@@ -19,20 +27,76 @@ class ImageGenerationSettingsStore(context: Context) {
         "image_generation", Context.MODE_PRIVATE,
     )
 
-    fun load(): SavedImageGenerationSettings = SavedImageGenerationSettings(
-        baseUrl = preferences.getString("base_url", "") ?: "",
-        apiKey = preferences.getString("api_key", "") ?: "",
-        model = preferences.getString("model", "") ?: "",
-        size = preferences.getString("size", "1024x1024") ?: "1024x1024",
-    )
+    fun load(): SavedImageGenerationSettings {
+        val storedKey = preferences.getString("api_key", "") ?: ""
+        val apiKey = if (storedKey.startsWith(ENCRYPTED_PREFIX)) {
+            decrypt(storedKey.removePrefix(ENCRYPTED_PREFIX))
+        } else {
+            // Migrate keys saved by earlier builds from plaintext SharedPreferences to Keystore.
+            if (storedKey.isNotBlank()) {
+                preferences.edit().putString("api_key", encrypt(storedKey)).apply()
+            }
+            storedKey
+        }
+        return SavedImageGenerationSettings(
+            baseUrl = preferences.getString("base_url", "") ?: "",
+            apiKey = apiKey,
+            model = preferences.getString("model", "") ?: "",
+            size = preferences.getString("size", "1024x1024") ?: "1024x1024",
+        )
+    }
 
     fun save(settings: SavedImageGenerationSettings) {
         preferences.edit()
             .putString("base_url", settings.baseUrl.trim())
-            .putString("api_key", settings.apiKey)
+            .putString("api_key", encrypt(settings.apiKey))
             .putString("model", settings.model.trim())
             .putString("size", settings.size)
             .apply()
+    }
+
+    private fun encrypt(plainText: String): String {
+        if (plainText.isBlank()) return ""
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
+        val encrypted = cipher.iv + cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+        return ENCRYPTED_PREFIX + Base64.encodeToString(encrypted, Base64.NO_WRAP)
+    }
+
+    private fun decrypt(encoded: String): String = runCatching {
+        val encrypted = Base64.decode(encoded, Base64.NO_WRAP)
+        require(encrypted.size > GCM_IV_LENGTH_BYTES) { "Invalid encrypted API key" }
+        val iv = encrypted.copyOfRange(0, GCM_IV_LENGTH_BYTES)
+        val payload = encrypted.copyOfRange(GCM_IV_LENGTH_BYTES, encrypted.size)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
+        String(cipher.doFinal(payload), Charsets.UTF_8)
+    }.getOrDefault("")
+
+    private fun getOrCreateSecretKey(): SecretKey {
+        val keyStore = KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null) }
+        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEY_STORE)
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build(),
+        )
+        return generator.generateKey()
+    }
+
+    private companion object {
+        const val ANDROID_KEY_STORE = "AndroidKeyStore"
+        const val KEY_ALIAS = "shengtu_image_api_key"
+        const val TRANSFORMATION = "AES/GCM/NoPadding"
+        const val ENCRYPTED_PREFIX = "enc:"
+        const val GCM_IV_LENGTH_BYTES = 12
+        const val GCM_TAG_LENGTH_BITS = 128
     }
 }
 
